@@ -2,43 +2,71 @@ name: Daily Dogesh Bhai Reel
 
 on:
   schedule:
-    # প্রতিদিন UTC ১৫:০০ = বাংলাদেশ সময় রাত ৯:০০
     - cron: '0 15 * * *'
-  workflow_dispatch:   # চাইলে হাত দিয়েও চালাতে পারবে
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-dogesh-reel
+  cancel-in-progress: false
 
 jobs:
   build-and-upload:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Install Blender and ffmpeg
+      - name: Install Blender, ffmpeg and virtual display
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender ffmpeg
-
+          sudo apt-get install -y blender ffmpeg xvfb libgl1-mesa-dri
       - name: Render 3D cartoon video
         run: |
-          blender -b -P scripts/render_dogesh.py
-
-      - name: Verify video output
+          xvfb-run -a blender -b -P scripts/render_dogesh.py
+      - name: Add silent audio and verify video
         run: |
+          ffmpeg -y -i dogesh_reel.mp4 -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 \
+            -shortest -c:v libx264 -pix_fmt yuv420p -r 24 -c:a aac -movflags +faststart \
+            dogesh_reel_final.mp4
+          mv dogesh_reel_final.mp4 dogesh_reel.mp4
           ls -lh dogesh_reel.mp4
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 dogesh_reel.mp4
-
       - name: Upload video as artifact (backup)
         uses: actions/upload-artifact@v4
         with:
           name: dogesh-reel
           path: dogesh_reel.mp4
           retention-days: 3
-
-      - name: Upload to Instagram
+      - name: Publish video as public release asset
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="reel-${{ github.run_id }}"
+          gh release create "$TAG" dogesh_reel.mp4 \
+            --title "Dogesh reel ${{ github.run_id }}" \
+            --notes "Auto-rendered daily reel (Instagram upload source)."
+          echo "video_url=https://github.com/${{ github.repository }}/releases/download/$TAG/dogesh_reel.mp4" >> "$GITHUB_OUTPUT"
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python dependencies
+        run: pip install -r scripts/requirements.txt
+      - name: Upload to YouTube Shorts
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_PRIVACY: public
+        run: python scripts/upload_youtube.py
+      - name: Upload to Instagram (optional)
+        continue-on-error: true
         env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-        run: |
-          pip install -r scripts/requirements.txt
-          python scripts/upload_instagram.py
+          IG_VIDEO_URL: ${{ steps.release.outputs.video_url }}
+        run: python scripts/upload_instagram.py
