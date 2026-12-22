@@ -1,17 +1,13 @@
 name: Daily Dogesh Bhai Reel
-
 on:
   schedule:
     - cron: '0 15 * * *'
   workflow_dispatch:
-
 permissions:
   contents: write
-
 concurrency:
   group: daily-dogesh-reel
   cancel-in-progress: false
-
 jobs:
   build-and-upload:
     runs-on: ubuntu-latest
@@ -19,18 +15,30 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Install Blender, ffmpeg and virtual display
+      - name: Cache Blender tarball
+        id: blender-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender
+          key: blender-4.2.9-linux-x64
+      - name: Install Blender (tarball), ffmpeg and virtual display
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get update
-          sudo apt-get install -y blender ffmpeg xvfb libgl1-mesa-dri
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg xvfb libgl1-mesa-dri libxi6 libxkbcommon0
+          if [ ! -x "$HOME/blender/blender" ]; then
+            mkdir -p "$HOME/blender"
+            curl -fsSL https://download.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz | tar -xJ -C "$HOME/blender" --strip-components=1
+          fi
+          "$HOME/blender/blender" --version
       - name: Render 3D cartoon video
         run: |
-          xvfb-run -a blender -b -P scripts/render_dogesh.py
+          xvfb-run -a "$HOME/blender/blender" -b -P scripts/render_dogesh.py
+          ls -lh dogesh_reel.mp4
       - name: Add silent audio and verify video
         run: |
-          ffmpeg -y -i dogesh_reel.mp4 -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 \
-            -shortest -c:v libx264 -pix_fmt yuv420p -r 24 -c:a aac -movflags +faststart \
-            dogesh_reel_final.mp4
+          ffmpeg -y -i dogesh_reel.mp4 -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 -shortest -c:v libx264 -pix_fmt yuv420p -r 24 -c:a aac -movflags +faststart dogesh_reel_final.mp4
           mv dogesh_reel_final.mp4 dogesh_reel.mp4
           ls -lh dogesh_reel.mp4
           ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 dogesh_reel.mp4
@@ -46,9 +54,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="reel-${{ github.run_id }}"
-          gh release create "$TAG" dogesh_reel.mp4 \
-            --title "Dogesh reel ${{ github.run_id }}" \
-            --notes "Auto-rendered daily reel (Instagram upload source)."
+          gh release create "$TAG" dogesh_reel.mp4 --title "Dogesh reel ${{ github.run_id }}" --notes "Auto-rendered daily reel (Instagram upload source)."
           echo "video_url=https://github.com/${{ github.repository }}/releases/download/$TAG/dogesh_reel.mp4" >> "$GITHUB_OUTPUT"
       - name: Set up Python
         uses: actions/setup-python@v5
