@@ -1,4 +1,4 @@
-# scripts/render_dogesh.py — Dogesh Bhai daily reel "video machine" v2
+# scripts/render_dogesh.py — Dogesh Bhai daily reel "video machine" v3
 #
 # Ki ki ache:
 # - Protidin alada theme: date diye 7-ta colour theme + message rotate hoy,
@@ -7,7 +7,10 @@
 #   matha bob — sudhu 360 ghora na.
 # - Stage podium, neon ring, floating confetti balls, 3D title text.
 # - Camera aste aste orbit + dolly kore, character-er dike takiye thake.
-# - 9:16 (720x1280), 24fps, 6 second — Instagram Reels-er jonno.
+# - 9:16 (720x1280), 24fps, 20 second — intro zoom, dance, closeup spin,
+#   finale confetti burst; loop-friendly (sesh pose = surur pose).
+# - Speed: Eevee samples 64->8, bloom/GTAO/soft-shadow off, halka geometry,
+#   tai 3.3x lomba video-o ager cheye druto render hobar kotha.
 #
 # Env diye test kora jay (workflow-e lage na):
 #   DOGESH_DATE=2026-12-25      theme/message oi date-er moto hobe
@@ -54,7 +57,7 @@ date_label = today.strftime("%d %b %Y")
 print(f"🎬 Theme: {theme_name} | Message: {message} | {date_label}")
 
 FPS = 24
-TOTAL_FRAMES = int(os.environ.get("DOGESH_FRAMES", "144"))  # 6 second @24fps
+TOTAL_FRAMES = int(os.environ.get("DOGESH_FRAMES", "480"))  # 20 second @24fps
 RES_PCT = int(os.environ.get("DOGESH_RES_PCT", "100"))
 STILL_FRAME = os.environ.get("DOGESH_STILL", "")
 
@@ -97,12 +100,12 @@ def finish(obj, mat, smooth=True, bevel=0.0):
     if bevel > 0 and obj.type == 'MESH':
         mod = obj.modifiers.new("Bevel", 'BEVEL')
         mod.width = bevel
-        mod.segments = 3
+        mod.segments = 1
     return obj
 
 def sphere(name, radius, loc, mat, scale=(1, 1, 1)):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=radius, location=loc,
-                                         segments=32, ring_count=16)
+                                         segments=18, ring_count=10)
     obj = bpy.context.object
     obj.name = name
     obj.scale = scale
@@ -153,7 +156,7 @@ for side, x in (("L", -0.34), ("R", 0.34)):
 # Lal collar + sonali ghonta (signature)
 bpy.ops.mesh.primitive_torus_add(major_radius=0.38, minor_radius=0.07,
                                  location=(0, -0.02, 1.50),
-                                 major_segments=32, minor_segments=12)
+                                 major_segments=24, minor_segments=8)
 collar = finish(bpy.context.object, mat_collar)
 collar.name = "Collar"
 bell = sphere("Bell", 0.11, (0, -0.40, 1.42), mat_gold)
@@ -197,12 +200,12 @@ character.append(tail_pivot)
 # ---------- 4. Stage / scene sajano ----------
 # Gol podium stage
 bpy.ops.mesh.primitive_cylinder_add(radius=1.55, depth=0.22, location=(0, 0, 0.11),
-                                    vertices=48)
+                                    vertices=32)
 stage = finish(bpy.context.object, mat_stage)
 stage.name = "Stage"
 bpy.ops.mesh.primitive_torus_add(major_radius=1.55, minor_radius=0.045,
                                  location=(0, 0, 0.22),
-                                 major_segments=64, minor_segments=10)
+                                 major_segments=40, minor_segments=8)
 stage_ring = finish(bpy.context.object, mat_accent)
 stage_ring.name = "StageRing"
 
@@ -215,7 +218,7 @@ ground.name = "Ground"
 # Picher neon ring (halo) — character-er pichone
 bpy.ops.mesh.primitive_torus_add(major_radius=1.45, minor_radius=0.05,
                                  location=(0, 0.85, 1.75),
-                                 major_segments=64, minor_segments=10)
+                                 major_segments=40, minor_segments=8)
 halo = finish(bpy.context.object, mat_accent)
 halo.name = "Halo"
 halo.rotation_euler[0] = math.radians(90)
@@ -224,7 +227,7 @@ halo.rotation_euler[0] = math.radians(90)
 confetti = []
 confetti_cols = [col_accent, (1, 0.85, 0.3, 1), (0.4, 0.9, 1, 1),
                  (1, 0.5, 0.75, 1), (0.6, 1, 0.6, 1)]
-for i in range(26):
+for i in range(18):
     ang = i * 2.39996  # golden angle — soman vabe choriye thakbe
     rad = 1.9 + (i % 5) * 0.42
     x, y = math.cos(ang) * rad, math.sin(ang) * rad * 0.55 + 0.6
@@ -251,15 +254,15 @@ def make_text(name, body_text, size, loc, mat):
     obj.data.size = size
     obj.data.align_x = 'CENTER'
     obj.data.align_y = 'CENTER'
-    obj.data.extrude = 0.035
-    obj.data.bevel_depth = 0.008
+    obj.data.extrude = 0.02
+    obj.data.bevel_depth = 0.004
     obj.rotation_euler[0] = math.radians(90)  # camera-r dike mukh
     obj.data.materials.append(mat)
     return obj
 
-title = make_text("Title", "DOGESH BHAI", 0.36, (0, 0.55, 3.55),
+title = make_text("Title", "DOGESH BHAI", 0.44, (0, 0.55, 3.62),
                   make_mat("TitleMat", (1, 1, 1, 1), roughness=0.4, emission=0.35))
-subtitle = make_text("Subtitle", message, 0.18, (0, 0.45, 3.12), mat_accent)
+subtitle = make_text("Subtitle", message, 0.22, (0, 0.45, 3.14), mat_accent)
 date_text = make_text("DateText", date_label, 0.15, (0, -1.18, 0.34),
                       make_mat("DateMat", (1, 1, 1, 1), roughness=0.5, emission=0.2))
 
@@ -319,10 +322,11 @@ for f in range(1, TOTAL_FRAMES + 1, beat):
     # Sway: dan-bam hele nach
     pivot.rotation_euler[1] = math.radians(7 if up else -7)
     # Aste aste ghure abar fire asha (full 360 na — mukh beshirbhag somoy camera-te)
-    pivot.rotation_euler[2] = math.radians(16 * math.sin(2 * math.pi * (f - 1) / TOTAL_FRAMES))
+    spin = 360 * max(0.0, min(1.0, ((f - 1) / TOTAL_FRAMES - 0.62) / 0.20)) if TOTAL_FRAMES > 200 else 0
+    pivot.rotation_euler[2] = math.radians(16 * math.sin(2 * math.pi * (f - 1) / TOTAL_FRAMES) + spin)
     # Squash & stretch halka
     s = 1.04 if up else 0.97
-    pivot.scale = (2 - s, 2 - s, s) if False else (1.0, 1.0, s)
+    pivot.scale = (1.18, 1.18, 1.18 * s)  # character frame-e boro
     key(pivot, "location", f)
     key(pivot, "rotation_euler", f)
     key(pivot, "scale", f)
@@ -330,7 +334,7 @@ for f in range(1, TOTAL_FRAMES + 1, beat):
 pivot.location.z = 0.22 + 0.16
 pivot.rotation_euler[1] = math.radians(7)
 pivot.rotation_euler[2] = 0
-pivot.scale = (1.0, 1.0, 1.04)
+pivot.scale = (1.18, 1.18, 1.18 * 1.04)
 key(pivot, "location", TOTAL_FRAMES)
 key(pivot, "rotation_euler", TOTAL_FRAMES)
 key(pivot, "scale", TOTAL_FRAMES)
@@ -367,17 +371,41 @@ for ball, z0, i in confetti:
 
 # Title halka vashe (float)
 for f in range(1, TOTAL_FRAMES + 1, FPS):
-    title.location.z = 3.55 + 0.05 * math.sin(2 * math.pi * (f - 1) / (FPS * 2))
-    subtitle.location.z = 3.12 + 0.04 * math.sin(2 * math.pi * (f - 1) / (FPS * 2) + 0.6)
+    title.location.z = 3.62 + 0.05 * math.sin(2 * math.pi * (f - 1) / (FPS * 2))
+    subtitle.location.z = 3.14 + 0.04 * math.sin(2 * math.pi * (f - 1) / (FPS * 2) + 0.6)
     key(title, "location", f)
     key(subtitle, "location", f)
 
-# Camera: ba theke dane orbit + ektu kache asha
-cam_path = [(-2.2, -6.4, 2.6), (0.0, -5.8, 2.3), (2.2, -6.4, 2.6), (0.0, -6.1, 2.45)]
-for i, loc in enumerate(cam_path):
-    f = 1 + round(i * (TOTAL_FRAMES - 1) / (len(cam_path) - 1))
+# Camera scene onujayi: intro zoom-in (0-3s) -> dance orbit (3-11s) ->
+# closeup (11-16s, character boro) -> finale pull-back (16-20s, loop)
+def frac(fr):
+    return max(1, min(TOTAL_FRAMES, round(fr * TOTAL_FRAMES)))
+cam_keys = [
+    (frac(0.00), (-1.6, -7.6, 3.1)),   # intro dur theke
+    (frac(0.15), (0.0, -5.4, 2.35)),   # zoom-in, title+character boro
+    (frac(0.35), (-2.1, -5.6, 2.5)),   # dance orbit ba
+    (frac(0.55), (2.1, -5.6, 2.5)),    # dance orbit dan
+    (frac(0.68), (0.7, -3.9, 2.15)),   # closeup — mukh boro
+    (frac(0.82), (-0.7, -4.1, 2.2)),   # closeup onno dik
+    (frac(0.93), (0.0, -5.9, 2.6)),    # finale pull-back
+    (TOTAL_FRAMES, (-1.6, -7.6, 3.1)), # loop: surur jaygay fire
+]
+for f, loc in cam_keys:
     camera.location = loc
     key(camera, "location", f)
+# Title intro-te boro hoye ashe, finale-te abar pop kore
+for f, sc in ((1, 0.55), (frac(0.10), 1.12), (frac(0.18), 1.0),
+              (frac(0.85), 1.0), (frac(0.93), 1.15), (TOTAL_FRAMES, 0.55)):
+    title.scale = (sc, sc, sc)
+    subtitle.scale = (sc, sc, sc)
+    key(title, "scale", f)
+    key(subtitle, "scale", f)
+# Finale confetti burst: sesh 4 second-e confetti upore uthe choriye pore
+for ball, z0, i in confetti:
+    ball.location.z = z0 + 1.1
+    key(ball, "location", frac(0.88))
+    ball.location.z = z0 + 0.25
+    key(ball, "location", frac(0.97))
 
 # ---------- 9. Render settings ----------
 try:
@@ -385,9 +413,10 @@ try:
 except TypeError:
     scene.render.engine = 'BLENDER_EEVEE'       # Blender <= 4.1
 eevee = scene.eevee
-for attr, val in (("use_bloom", True), ("bloom_threshold", 0.75),
-                  ("use_gtao", True), ("gtao_factor", 0.7),
-                  ("use_soft_shadows", True), ("shadow_cube_size", '1024')):
+# Speed: samples 64->8 (sobcheye boro labh), bloom/GTAO/soft-shadow off
+for attr, val in (("taa_render_samples", 8), ("use_bloom", False),
+                  ("use_gtao", False), ("use_soft_shadows", False),
+                  ("shadow_cube_size", '512'), ("use_shadow", True)):
     if hasattr(eevee, attr):
         try:
             setattr(eevee, attr, val)
