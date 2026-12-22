@@ -403,19 +403,36 @@ try:
 except TypeError:
     pass
 
+def set_media_type(kind):
+    """Blender 5+: image_settings.media_type age set na korle
+    file_format-e sudhu image format thake, 'FFMPEG' enum pawa jay na.
+    Purono Blender-e media_type nei — tokhon chupchap skip."""
+    settings = scene.render.image_settings
+    if hasattr(settings, "media_type"):
+        try:
+            settings.media_type = kind  # 'IMAGE' ba 'VIDEO'
+        except TypeError:
+            pass
+
 if STILL_FRAME:
+    set_media_type('IMAGE')
     scene.render.image_settings.file_format = 'PNG'
     still_path = os.environ.get("DOGESH_OUTPUT",
                                 os.path.join(os.getcwd(), "dogesh_preview.png"))
     scene.render.filepath = still_path
     scene.frame_set(int(STILL_FRAME))
-    bpy.ops.render.render(write_still=True)
+    try:
+        bpy.ops.render.render(write_still=True)
+    except Exception as exc:
+        print(f"❌ Preview render fail: {exc}", file=sys.stderr)
+        sys.exit(1)
     if not os.path.isfile(still_path):
         print(f"❌ Preview pawa jayni: {still_path}", file=sys.stderr)
         sys.exit(1)
     print(f"✅ Preview: {still_path} ({os.path.getsize(still_path)} bytes)")
     sys.exit(0)
 
+set_media_type('VIDEO')  # Blender 5: eta chara 'FFMPEG' enum nei
 scene.render.image_settings.file_format = 'FFMPEG'
 scene.render.ffmpeg.format = 'MPEG4'
 scene.render.ffmpeg.codec = 'H264'
@@ -425,7 +442,13 @@ output_path = os.environ.get("DOGESH_OUTPUT",
                              os.path.join(os.getcwd(), "dogesh_reel.mp4"))
 scene.render.filepath = output_path
 
-bpy.ops.render.render(animation=True)
+try:
+    bpy.ops.render.render(animation=True)
+except Exception as exc:
+    # Blender script exception-eo exit 0 dey — tai nije exit 1 kori,
+    # na hole workflow bhul kore success bhebe egiye jay.
+    print(f"❌ Render fail: {exc}", file=sys.stderr)
+    sys.exit(1)
 if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
     print(f"❌ Render output pawa jayni: {output_path}", file=sys.stderr)
     sys.exit(1)
