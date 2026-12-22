@@ -32,3 +32,20 @@ DOGESH_DATE=2026-12-25 DOGESH_STILL=30 xvfb-run -a blender -b -P scripts/render_
 Instagram API local file ney na — rendered MP4 age public HTTPS URL
 (GitHub Release asset) baniye tarpor container create → publish kore.
 Repo Secrets-e `IG_ACCESS_TOKEN` ar `IG_USER_ID` lagbe (code-e kokhono na).
+Instagram step optional (`continue-on-error`) — fail korleo YouTube atkabe na.
+
+## YouTube Shorts auto-upload (scripts/upload_youtube.py)
+
+Protidin render hoye YouTube Shorts-e auto-upload hobe (title/description/tags
+daily theme+message diye, `#Shorts` soho). Repo Secrets-e lagbe:
+`YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`.
+Refresh token ekbar banate: `python scripts/get_youtube_token.py`
+(nijer computer-e, Desktop-app OAuth client diye).
+
+**Puro setup guide (Benglish, step-by-step): `YOUTUBE-SETUP-BENGLISH.md`**
+
+⚠️ Google API project unverified thakle YouTube upload private kore dite
+pare — public korte API audit/verification lagte pare. Daily schedule:
+UTC 15:00 = IST 20:30. Workflow file (`.github/workflows/daily-reel.yml`)
+GitHub UI diye update korte hobe, karon Muse GitHub App-er workflow
+write permission nei.
