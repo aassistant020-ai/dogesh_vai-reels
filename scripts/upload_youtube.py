@@ -25,7 +25,13 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 UPLOAD_URL = ("https://www.googleapis.com/upload/youtube/v3/videos"
               "?uploadType=resumable&part=snippet,status")
 
-# render_dogesh.py-r sathe mil rekhe same rotation
+# Daily script system (video_scripts.py) — render-er sathe same script,
+# tai video-te ja dekhay title/caption-eo tai. Import fail hole fallback.
+try:
+    from video_scripts import youtube_metadata as _script_metadata
+except Exception:
+    _script_metadata = None
+
 THEME_NAMES = ["Sky Blue", "Sunset", "Mint", "Grape", "Sunny", "Rose", "Night"]
 MESSAGES = [
     "Good Morning Bondhura!",
@@ -51,6 +57,8 @@ def daily_metadata(today=None):
                      else datetime.date.today())
         except ValueError:
             today = datetime.date.today()
+    if _script_metadata is not None:
+        return _script_metadata(today)
     idx = today.toordinal() % len(THEME_NAMES)
     theme, message = THEME_NAMES[idx], MESSAGES[idx]
     date_label = today.strftime("%d %b %Y")

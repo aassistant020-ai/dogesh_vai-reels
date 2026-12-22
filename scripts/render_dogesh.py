@@ -52,9 +52,26 @@ MESSAGES = [
     "Shubho Sokal Sobai Ke!",
 ]
 theme_name, col_bg, col_stage, col_accent, col_fur = THEMES[day_index % len(THEMES)]
-message = MESSAGES[day_index % len(MESSAGES)]
+# Daily script (video_scripts.py): hook + scene on-screen line.
+# Import fail hole purono message rotation-e fallback.
+try:
+    _script_dir = os.path.dirname(os.path.abspath(__file__))
+except NameError:
+    _script_dir = os.path.join(os.getcwd(), "scripts")
+if _script_dir not in sys.path:
+    sys.path.insert(0, _script_dir)
+try:
+    from video_scripts import get_script
+    _script = get_script(today)
+    message = _script["hook"]
+    scene_lines = _script["lines"]
+except Exception as _exc:  # script na peleo render atkabe na
+    print(f"⚠️ video_scripts import fail ({_exc}), purono message use hocche")
+    message = MESSAGES[day_index % len(MESSAGES)]
+    scene_lines = {"intro": message, "dance": "Nacho Nacho!",
+                   "closeup": "Dogesh Bhai!", "finale": message}
 date_label = today.strftime("%d %b %Y")
-print(f"🎬 Theme: {theme_name} | Message: {message} | {date_label}")
+print(f"🎬 Theme: {theme_name} | Script: {message} | {date_label}")
 
 FPS = 24
 TOTAL_FRAMES = int(os.environ.get("DOGESH_FRAMES", "480"))  # 20 second @24fps
@@ -262,7 +279,18 @@ def make_text(name, body_text, size, loc, mat):
 
 title = make_text("Title", "DOGESH BHAI", 0.44, (0, 0.55, 3.62),
                   make_mat("TitleMat", (1, 1, 1, 1), roughness=0.4, emission=0.35))
-subtitle = make_text("Subtitle", message, 0.22, (0, 0.45, 3.14), mat_accent)
+# Scene on-screen line: prottek scene-e alada text, hide_render keyframe
+# diye somoy moto dekhay/lukay. Lomba line-e font choto jate frame-e dhore.
+def _line_size(text):
+    return 0.22 if len(text) <= 20 else (0.18 if len(text) <= 26 else 0.15)
+
+scene_texts = {}
+for _scene in ("intro", "dance", "closeup", "finale"):
+    _line = scene_lines.get(_scene, message)
+    scene_texts[_scene] = make_text(f"Line_{_scene}", _line,
+                                    _line_size(_line), (0, 0.45, 3.14),
+                                    mat_accent)
+subtitle = scene_texts["intro"]
 date_text = make_text("DateText", date_label, 0.15, (0, -1.18, 0.34),
                       make_mat("DateMat", (1, 1, 1, 1), roughness=0.5, emission=0.2))
 
@@ -400,6 +428,30 @@ for f, sc in ((1, 0.55), (frac(0.10), 1.12), (frac(0.18), 1.0),
     subtitle.scale = (sc, sc, sc)
     key(title, "scale", f)
     key(subtitle, "scale", f)
+# Scene line visibility: intro 0-15%, dance 15-55%, closeup 55-82%,
+# finale 82-100%. hide_render keyframe + constant interpolation jate
+# majhkhane fade na hoy.
+_scene_windows = {"intro": (1, frac(0.15)), "dance": (frac(0.15), frac(0.55)),
+                  "closeup": (frac(0.55), frac(0.82)),
+                  "finale": (frac(0.82), TOTAL_FRAMES)}
+for _scene, _obj in scene_texts.items():
+    _start, _end = _scene_windows[_scene]
+    for _f, _hidden in ((1, _start > 1), (_start, False),
+                        (_end, _end < TOTAL_FRAMES)):
+        _obj.hide_render = _hidden
+        _obj.keyframe_insert(data_path="hide_render", frame=_f)
+    try:  # Blender 4.4+ layered action-e fcurves nao thakte pare
+        for _fc in _obj.animation_data.action.fcurves:
+            if _fc.data_path == "hide_render":
+                for _kp in _fc.keyframe_points:
+                    _kp.interpolation = 'CONSTANT'
+    except (AttributeError, TypeError):
+        pass
+    # Sob scene line subtitle-er motoi vashe + pop kore
+    for _f in range(1, TOTAL_FRAMES + 1, FPS):
+        _obj.location.z = 3.14 + 0.04 * math.sin(
+            2 * math.pi * (_f - 1) / (FPS * 2) + 0.6)
+        key(_obj, "location", _f)
 # Finale confetti burst: sesh 4 second-e confetti upore uthe choriye pore
 for ball, z0, i in confetti:
     ball.location.z = z0 + 1.1
