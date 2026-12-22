@@ -1,1 +1,1 @@
-instapost
+requests>=2.31

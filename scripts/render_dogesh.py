@@ -1,6 +1,8 @@
 # scripts/render_dogesh.py
 import bpy
 import math
+import os
+import sys
 
 # ---------- 1. দৃশ্য রিসেট ----------
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -55,6 +57,17 @@ bpy.ops.mesh.primitive_torus_add(major_radius=0.35, minor_radius=0.06, location=
 collar = bpy.context.object
 collar.data.materials.append(mat_collar)
 
+# মাটি + ব্যাকগ্রাউন্ড (কালো ফ্রেম এড়াতে)
+bpy.ops.mesh.primitive_plane_add(size=20, location=(0, 0, 0))
+ground = bpy.context.object
+ground.data.materials.append(make_mat("Ground", (0.85, 0.8, 0.7, 1.0)))
+world = bpy.data.worlds.new("World")
+scene_world = world
+scene_world.use_nodes = True
+scene_world.node_tree.nodes["Background"].inputs[0].default_value = (0.7, 0.85, 1.0, 1.0)
+scene_world.node_tree.nodes["Background"].inputs[1].default_value = 0.6
+bpy.context.scene.world = world
+
 # ---------- 4. আলো ----------
 bpy.ops.object.light_add(type='SUN', location=(5, -5, 10))
 key = bpy.context.object
@@ -81,17 +94,23 @@ scene.render.fps = 24
 bpy.ops.object.empty_add(location=(0, 0, 1))
 pivot = bpy.context.object
 
-for obj in bpy.data.objects:
-    if obj.type == 'MESH':
+bpy.context.view_layer.update()
+for obj in list(bpy.data.objects):
+    if obj.type == 'MESH' and obj is not ground:
         obj.parent = pivot
+        obj.matrix_parent_inverse = pivot.matrix_world.inverted()
 
-pivot.rotation_euler[1] = 0
+# Z অক্ষে ঘূর্ণন (Y অক্ষে ঘোরালে চরিত্র উল্টে যেত)
+pivot.rotation_euler[2] = 0
 pivot.keyframe_insert(data_path="rotation_euler", frame=1)
-pivot.rotation_euler[1] = math.radians(360)
+pivot.rotation_euler[2] = math.radians(360)
 pivot.keyframe_insert(data_path="rotation_euler", frame=72)
 
 # ---------- 7. রেন্ডার সেটিংস (CPU-বান্ধব) ----------
-scene.render.engine = 'BLENDER_EEVEE'
+try:
+    scene.render.engine = 'BLENDER_EEVEE_NEXT'  # Blender 4.2+
+except TypeError:
+    scene.render.engine = 'BLENDER_EEVEE'       # Blender <= 4.1
 scene.render.resolution_x = 720
 scene.render.resolution_y = 1280
 scene.render.resolution_percentage = 100
@@ -99,8 +118,12 @@ scene.render.image_settings.file_format = 'FFMPEG'
 scene.render.ffmpeg.format = 'MPEG4'
 scene.render.ffmpeg.codec = 'H264'
 scene.render.ffmpeg.constant_rate_factor = 'MEDIUM'
-scene.render.filepath = "dogesh_reel.mp4"
+output_path = os.path.join(os.getcwd(), "dogesh_reel.mp4")
+scene.render.filepath = output_path
 
 # ---------- 8. রেন্ডার ----------
 bpy.ops.render.render(animation=True)
-print("✅ রেন্ডার সম্পন্ন: dogesh_reel.mp4")
+if not os.path.isfile(output_path) or os.path.getsize(output_path) == 0:
+    print(f"❌ Render output pawa jayni: {output_path}", file=sys.stderr)
+    sys.exit(1)
+print(f"✅ রেন্ডার সম্পন্ন: {output_path} ({os.path.getsize(output_path)} bytes)")
