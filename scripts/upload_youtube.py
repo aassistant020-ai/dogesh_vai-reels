@@ -1,4 +1,3 @@
-# scripts/upload_youtube.py
 """Upload dogesh_reel.mp4 to YouTube as a Short (YouTube Data API v3).
 
 OAuth refresh-token flow, resumable upload. Secrets come only from env
@@ -28,9 +27,12 @@ UPLOAD_URL = ("https://www.googleapis.com/upload/youtube/v3/videos"
 # Daily script system (video_scripts.py) — render-er sathe same script,
 # tai video-te ja dekhay title/caption-eo tai. Import fail hole fallback.
 try:
-    from video_scripts import youtube_metadata as _script_metadata
+    from story_scripts import youtube_metadata as _script_metadata
 except Exception:
-    _script_metadata = None
+    try:
+        from video_scripts import youtube_metadata as _script_metadata
+    except Exception:
+        _script_metadata = None
 
 THEME_NAMES = ["Sky Blue", "Sunset", "Mint", "Grape", "Sunny", "Rose", "Night"]
 MESSAGES = [
