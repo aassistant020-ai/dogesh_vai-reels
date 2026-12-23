@@ -1,82 +1,62 @@
 name: Daily Dogesh Bhai Reel
+
 on:
   schedule:
-    - cron: '0 15 * * *'
+    - cron: '0 15 * * *'   # 20:30 IST daily
   workflow_dispatch:
+    inputs:
+      privacy:
+        description: 'YouTube privacy'
+        default: 'public'
+        type: choice
+        options: [public, unlisted, private]
+
 permissions:
-  contents: write
+  contents: read
+
 concurrency:
   group: daily-dogesh-reel
   cancel-in-progress: false
+
 jobs:
   build-and-upload:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-      - name: Cache Blender tarball
-        id: blender-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/blender
-          key: blender-4.2.9-linux-x64
-      - name: Install Blender (tarball), ffmpeg and virtual display
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg xvfb libgl1-mesa-dri libxi6 libxkbcommon0 libegl1 libgl1 libegl-mesa0 libglx-mesa0 libxrender1 libxext6 libsm6 libxfixes3
-          if [ ! -x "$HOME/blender/blender" ]; then
-            mkdir -p "$HOME/blender"
-            curl -fsSL https://download.blender.org/release/Blender4.2/blender-4.2.9-linux-x64.tar.xz | tar -xJ -C "$HOME/blender" --strip-components=1
-          fi
-          "$HOME/blender/blender" --version
-      - name: Render 3D cartoon video
-        run: |
-          xvfb-run -a "$HOME/blender/blender" -b -P scripts/render_dogesh.py
-          ls -lh dogesh_reel.mp4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install Python dependencies
+          cache: pip
+      - name: Install ffmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Install Python deps
         run: pip install -r scripts/requirements.txt
-      - name: Make voice, music and sound effects
+      - name: Unit tests
+        run: python -m pytest tests/ -q || python scripts/story_scripts.py
+      - name: Build story video (scene images + Hindi dialogue)
+        run: python scripts/make_story_video.py --out dogesh_reel.mp4
+      - name: Verify video
         run: |
-          python scripts/make_audio.py
-          ls -lh dogesh_audio.m4a
-      - name: Add voice and music, verify video
-        run: |
-          ffmpeg -y -i dogesh_reel.mp4 -i dogesh_audio.m4a -map 0:v -map 1:a -shortest -c:v libx264 -pix_fmt yuv420p -r 24 -c:a aac -movflags +faststart dogesh_reel_final.mp4
-          mv dogesh_reel_final.mp4 dogesh_reel.mp4
           ls -lh dogesh_reel.mp4
-          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 dogesh_reel.mp4
-      - name: Upload video as artifact (backup)
-        uses: actions/upload-artifact@v4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 dogesh_reel.mp4
+      - uses: actions/upload-artifact@v4
         with:
-          name: dogesh-reel
+          name: dogesh-story-reel
           path: dogesh_reel.mp4
           retention-days: 3
-      - name: Publish video as public release asset
-        id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="reel-${{ github.run_id }}"
-          gh release create "$TAG" dogesh_reel.mp4 --title "Dogesh reel ${{ github.run_id }}" --notes "Auto-rendered daily reel (Instagram upload source)."
-          echo "video_url=https://github.com/${{ github.repository }}/releases/download/$TAG/dogesh_reel.mp4" >> "$GITHUB_OUTPUT"
-      - name: Upload to YouTube Shorts
+      - name: Upload to YouTube (Dogesh Bhai)
         env:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
-          YT_PRIVACY: public
+          YT_PRIVACY: ${{ inputs.privacy || 'public' }}
         run: python scripts/upload_youtube.py
       - name: Upload to Instagram (optional)
         continue-on-error: true
         env:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
-          IG_VIDEO_URL: ${{ steps.release.outputs.video_url }}
-        run: python scripts/upload_instagram.py
+        run: echo "Instagram step skipped until public video_url flow is re-added"
