@@ -15,6 +15,7 @@ Optional env:
   DOGESH_DATE        YYYY-MM-DD override for title theme/message (testing)
 """
 import datetime
+import json
 import os
 import sys
 
@@ -153,11 +154,38 @@ def upload(session, access_token, video_path, title, description, tags, privacy)
 
 THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
 
-def set_thumbnail(session, access_token, video_id, thumb_path):
-    """Best-effort: scope na thakle warn kore, video upload atkay na."""
+THUMBNAIL_FIX_HINT = (
+    "thumbnail.jpg GitHub Actions artifact-e ache — YouTube Studio theke "
+    "manually bosano jabe (Studio > Content > video > Thumbnail). "
+    "Permanent fix: youtube.force-ssl scope diye notun refresh token banao "
+    "(scripts/get_youtube_token.py ekhon upload+force-ssl scope-i chay), "
+    "tarpor GitHub Secret YT_REFRESH_TOKEN update koro — sudhu "
+    "youtube.upload scope-e thumbnails.set 403 dey.")
+
+def _write_thumbnail_status(result, status_path=None):
+    """thumbnail_status.json-e result lekho (artifact hishebe check kora jay).
+    Lekha fail holeo video upload atkabe na."""
+    path = status_path or os.environ.get(
+        "YT_THUMBNAIL_STATUS_PATH", "thumbnail_status.json").strip() \
+        or "thumbnail_status.json"
+    try:
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(result, fh, ensure_ascii=False, indent=2)
+    except Exception as exc:
+        print(f"⚠️ thumbnail_status.json lekha jayni ({exc.__class__.__name__})")
+    return result
+
+def set_thumbnail(session, access_token, video_id, thumb_path, status_path=None):
+    """Best-effort: scope na thakle (403) clear alternative log kore,
+    thumbnail_status.json lekhe, kintu video upload atkay na.
+    Returns the status dict that was written."""
+    base = {"video_id": video_id, "thumbnail_path": thumb_path,
+            "ok": False, "http_status": None}
     if not (thumb_path and os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0):
         print("ℹ️ thumbnail file nei, skip")
-        return False
+        return _write_thumbnail_status(
+            {**base, "status": "skipped_no_file",
+             "detail": "thumbnail file pawa jayni ba khali"}, status_path)
     try:
         with open(thumb_path, "rb") as fh:
             resp = session.post(THUMBNAIL_URL, params={"videoId": video_id},
@@ -165,14 +193,27 @@ def set_thumbnail(session, access_token, video_id, thumb_path):
                                     "Authorization": f"Bearer {access_token}",
                                     "Content-Type": "image/jpeg"}, timeout=120)
         if resp.status_code >= 400:
-            print(f"⚠️ thumbnail set hoyni ({resp.status_code}) — scope/permission "
-                  "lagte pare, video upload thik ache")
-            return False
+            scope_note = (" (403: refresh token-e thumbnail scope nei — "
+                          "youtube.upload scope diye thumbnails.set hoy na)"
+                          if resp.status_code == 403 else "")
+            print(f"⚠️ thumbnail set hoyni ({resp.status_code}){scope_note} — "
+                  f"video upload thik ache. Alternative: {THUMBNAIL_FIX_HINT}")
+            return _write_thumbnail_status(
+                {**base, "status": "failed", "http_status": resp.status_code,
+                 "detail": f"thumbnails.set HTTP {resp.status_code}{scope_note}",
+                 "alternative": THUMBNAIL_FIX_HINT}, status_path)
         print("🖼️ thumbnail set hoyeche")
-        return True
+        return _write_thumbnail_status(
+            {**base, "ok": True, "status": "set",
+             "http_status": resp.status_code,
+             "detail": "thumbnail set hoyeche"}, status_path)
     except Exception as exc:
-        print(f"⚠️ thumbnail set hoyni ({exc.__class__.__name__}), video thik ache")
-        return False
+        print(f"⚠️ thumbnail set hoyni ({exc.__class__.__name__}), video thik ache. "
+              f"Alternative: {THUMBNAIL_FIX_HINT}")
+        return _write_thumbnail_status(
+            {**base, "status": "error",
+             "detail": f"thumbnail request fail: {exc.__class__.__name__}",
+             "alternative": THUMBNAIL_FIX_HINT}, status_path)
 
 def main(session=None):
     client_id = os.environ.get("YT_CLIENT_ID", "").strip()

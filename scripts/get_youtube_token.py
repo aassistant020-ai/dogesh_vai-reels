@@ -10,6 +10,8 @@ koro. Refresh token terminal-e dekhabe — seta sudhu GitHub Secret-e bosao,
 karo sathe / chat-e share koro na.
 
 Google Cloud-e OAuth client type hote hobe "Desktop app".
+Scope: youtube.upload + youtube.force-ssl (thumbnail set-er jonno force-ssl
+lagbei; purono upload-only token diye thumbnail 403 ashe).
 """
 import getpass
 import http.server
@@ -21,7 +23,10 @@ import urllib.parse
 import urllib.request
 import webbrowser
 
-SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+# upload = video upload; force-ssl = thumbnails.set shoho baki write kaj.
+# Sudhu youtube.upload scope thakle thumbnail set 403 dey, tai dutai lagbe.
+SCOPE = ("https://www.googleapis.com/auth/youtube.upload "
+         "https://www.googleapis.com/auth/youtube.force-ssl")
 REDIRECT = "http://localhost:8765/"
 
 

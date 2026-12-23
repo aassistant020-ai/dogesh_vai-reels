@@ -1,9 +1,12 @@
 # scripts/make_story_video.py — Dogesh Bhai story Short builder v2
-"""Realistic AI animal scene images (Pollinations flux, placeholder fallback)
-+ cinematic camera moves (zoom/pan variety) + Hindi dialogue TTS (edge-tts,
-per-character voices) + big readable burned captions + hook overlay +
-ending moral card + music ducked under voice + transition SFX
--> dogesh_reel.mp4 (720x1280, ~50-60s).
+"""Realistic AI animal scene images (Pollinations flux/turbo, strong retry;
+a scene that still fails reuses the nearest real scene image — gradient
+placeholder ONLY for an explicit --placeholder dry run, and zero real
+images aborts) + cinematic camera moves (zoom/pan variety) + Hindi
+dialogue TTS (edge-tts, per-character voices, retried, abort on failure)
++ ending moral card + music ducked under voice + transition SFX
+-> dogesh_reel.mp4 (720x1280, ~50-60s). No burned captions / hook banner
+(caption text stays in story_scripts as metadata only).
 
 Honest limits: AI scene-image storytelling with camera movement, NOT true
 character animation / lip-sync. Locked character descriptions + style lock
@@ -12,10 +15,10 @@ No provider watermark is stripped (nologo requested from provider instead).
 Usage: python scripts/make_story_video.py [--out dogesh_reel.mp4]
        [--placeholder] [--no-tts] [--scenes N] [--workdir DIR]
 """
-import argparse, asyncio, hashlib, math, os, struct, subprocess, sys, textwrap, time, urllib.parse, wave
+import argparse, asyncio, hashlib, math, os, shutil, struct, subprocess, sys, textwrap, time, urllib.parse, wave
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from story_scripts import (SPEAKER_NAMES, VOICES, estimate_scene_seconds,
-                           hook_text, scene_prompt, story_for_date)
+from story_scripts import (CHARACTERS, SPEAKER_NAMES, VOICES,
+                           estimate_scene_seconds, scene_prompt, story_for_date)
 
 W, H, FPS = 720, 1280, 30
 TARGET_SECONDS = 59.0
@@ -45,30 +48,69 @@ def placeholder(path, scene, idx):
     d.text((W//2, 500), SPEAKER_NAMES[scene["speaker"]], fill=(60, 30, 10), anchor="mm")
     img.save(path, quality=90)
 
+def short_scene_prompt(scene):
+    """Shorter fallback prompt for the last fetch attempt (long locked
+    prompts sometimes time out / get rejected; keep character + setting)."""
+    return (f"{CHARACTERS[scene['speaker']]}, {scene['visual']}, "
+            "Indian village chai dukaan, photorealistic anthropomorphic "
+            "animal in human clothes, vertical 9:16, no humans, no text, "
+            "no watermark")
+
+def pick_fallback_image(idx, available):
+    """Pure helper: nearest real scene index to reuse for a failed scene.
+
+    `available` = indices that have a real (fetched) image. Nearest wins;
+    on a tie the previous scene is preferred over the next. Returns None
+    when no other real scene exists (caller must abort, not placeholder).
+    """
+    candidates = [j for j in available if j != idx]
+    if not candidates:
+        return None
+    return min(candidates, key=lambda j: (abs(j - idx), 0 if j < idx else 1))
+
 def fetch_image(path, scene, idx, story_title):
-    """Pollinations anon flux; retry with backoff, turbo model fallback."""
+    """Pollinations image with strong retry: 6 attempts, flux/turbo mix,
+    seed varied on later attempts, shorter prompt on the last attempt.
+    POLLINATIONS_API_KEY (if set in env) is sent as a Bearer header.
+    Raises RuntimeError after all attempts — never writes a placeholder."""
     import requests
     prompt = scene_prompt(scene, idx)
     base = int(hashlib.md5(story_title.encode()).hexdigest()[:6], 16)
-    seed = base + idx  # same base every scene = style consistency
+    headers = {}
+    api_key = os.environ.get("POLLINATIONS_API_KEY", "").strip()
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    models = ["flux", "flux", "turbo", "flux", "turbo", "turbo"]
     last = "-"
-    for attempt, model in enumerate(["flux", "flux", "flux", "turbo"]):
-        url = ("https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt)
+    for attempt, model in enumerate(models):
+        # First attempts keep the locked seed (style consistency); later
+        # attempts vary it so a bad/rate-limited seed slot is escaped.
+        seed = base + idx if attempt < 2 else base + idx + attempt * 1009
+        use_prompt = short_scene_prompt(scene) if attempt == len(models) - 1 else prompt
+        url = ("https://image.pollinations.ai/prompt/" + urllib.parse.quote(use_prompt)
                + f"?width={W}&height={H}&seed={seed}&model={model}&nologo=true")
+        tmp = path + ".tmp"
         try:
-            r = requests.get(url, timeout=120)
+            r = requests.get(url, headers=headers or None, timeout=120)
             last = f"HTTP {r.status_code}, {len(r.content)} bytes"
             if r.status_code == 200 and len(r.content) >= 20000:
-                open(path, "wb").write(r.content)
+                with open(tmp, "wb") as fh:
+                    fh.write(r.content)
                 from PIL import Image
-                im = Image.open(path); im.verify()
-                if Image.open(path).width >= 400:
+                im = Image.open(tmp); im.verify()
+                if Image.open(tmp).width >= 400:
+                    os.replace(tmp, path)
                     return
                 last = "image too small"
         except Exception as e:
             last = str(e)[:120]
-        time.sleep(12 * (attempt + 1))  # anon tier rate-limits (402/429)
-    raise RuntimeError(f"Pollinations failed: {last}")
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        print(f"  scene{idx}: image attempt {attempt + 1}/6 ({model}) failed: {last}")
+        if attempt < len(models) - 1:
+            time.sleep(min(60, 10 * (attempt + 1)))  # anon tier rate-limits (402/429)
+    raise RuntimeError(f"Pollinations failed after 6 attempts: {last}")
 
 def _font(size):
     from PIL import ImageFont
@@ -84,28 +126,15 @@ def cover_crop(img):
     x, y = (img.width - W) // 2, (img.height - H) // 2
     return img.crop((x, y, x + W, y + H))
 
-def add_caption(src, dst, scene, hook=None):
-    from PIL import Image, ImageDraw
-    img = cover_crop(Image.open(src).convert("RGB"))
-    d = ImageDraw.Draw(img, "RGBA")
-    if hook:  # first-2-seconds hook banner, top of frame
-        lines = textwrap.wrap(hook, width=24)[:2]
-        bh = 40 + len(lines) * 56
-        d.rounded_rectangle([60, 130, W - 60, 130 + bh], 24, fill=(180, 30, 30, 215))
-        for i, ln in enumerate(lines):
-            d.text((W // 2, 155 + i * 56), ln, font=_font(44), fill=(255, 255, 255),
-                   anchor="ma", stroke_width=2, stroke_fill=(0, 0, 0))
-    lines = textwrap.wrap(scene["caption"], width=24)[:3]
-    box_h = 76 + len(lines) * 56
-    top = H - box_h - 200  # keep clear of Shorts UI at very bottom
-    d.rounded_rectangle([60, top, W - 60, top + box_h], 24, fill=(0, 0, 0, 175))
-    d.rounded_rectangle([80, top + 16, 80 + 22 + len(SPEAKER_NAMES[scene["speaker"]]) * 20,
-                         top + 64], 12, fill=(255, 190, 40, 255))
-    d.text((94, top + 22), SPEAKER_NAMES[scene["speaker"]], font=_font(32), fill=(40, 20, 0))
-    for i, ln in enumerate(lines):
-        d.text((84, top + 78 + i * 56), ln, font=_font(44), fill=(255, 255, 255),
-               stroke_width=2, stroke_fill=(0, 0, 0))
-    img.save(dst, quality=92)
+def prepare_scene_frame(src, dst):
+    """Scene frame for rendering: cover-crop to 720x1280 ONLY.
+
+    No burned caption, no speaker label, no hook banner (Alex: caption
+    bad). Caption/hook text stays in story_scripts as metadata for
+    title/description/tests; the moral card is the only text overlay.
+    """
+    from PIL import Image
+    cover_crop(Image.open(src).convert("RGB")).save(dst, quality=92)
 
 def moral_card(src, dst, story):
     from PIL import Image, ImageDraw
@@ -130,6 +159,29 @@ async def tts_one(text, speaker, out):
     import edge_tts
     voice, rate, pitch = VOICES[speaker]
     await edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(out)
+
+def synthesize_tts(text, speaker, out, idx=0, attempts=3, sleep_fn=time.sleep):
+    """edge-tts with retries; abort (raise) instead of silent dialogue.
+
+    Silent dialogue would publish a broken video, so after `attempts`
+    failures this raises RuntimeError and the whole render stops.
+    (--no-tts dry runs never call this.)
+    """
+    last = "-"
+    for attempt in range(1, attempts + 1):
+        try:
+            asyncio.run(tts_one(text, speaker, out))
+            if os.path.isfile(out) and os.path.getsize(out) > 0:
+                return
+            last = "empty audio file"
+        except Exception as e:
+            last = str(e)[:160]
+        print(f"  scene{idx}: TTS attempt {attempt}/{attempts} failed: {last}")
+        if attempt < attempts:
+            sleep_fn(3 * attempt)
+    raise RuntimeError(
+        f"scene{idx} TTS failed after {attempts} attempts ({last}) — "
+        "silent dialogue diye video banano hobe na, render abort")
 
 def synth_music(path, seconds):
     """Soft copyright-free chord bed (C-Am-F-G sine pads)."""
@@ -197,7 +249,8 @@ def render_clip(img, audio, dur, idx, out, silent=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="dogesh_reel.mp4")
-    ap.add_argument("--placeholder", action="store_true", help="skip image API")
+    ap.add_argument("--placeholder", action="store_true",
+                    help="DRY RUN ONLY: gradient placeholders, skip image API")
     ap.add_argument("--no-tts", action="store_true", help="silent dialogue (dry run)")
     ap.add_argument("--scenes", type=int, default=0, help="limit scenes (test)")
     ap.add_argument("--workdir", default="story_work")
@@ -206,32 +259,60 @@ def main():
     scenes = story["scenes"][:a.scenes] if a.scenes else story["scenes"]
     os.makedirs(a.workdir, exist_ok=True)
     print(f"🎬 {day} {story['title']} — {len(scenes)} scenes")
-    # pass 1: images + voices, measure real dialogue lengths
-    items = []
-    for i, sc in enumerate(scenes):
-        raw = f"{a.workdir}/scene{i}.jpg"; cap = f"{a.workdir}/scene{i}_cap.jpg"
-        if a.placeholder:
-            placeholder(raw, sc, i); print(f"  scene{i}: placeholder")
-        else:
+    # pass 1: scene images. Gradient placeholder ONLY for explicit
+    # --placeholder dry run; a real run never renders a placeholder scene.
+    raw_paths = [f"{a.workdir}/scene{i}.jpg" for i in range(len(scenes))]
+    real_images = {}   # idx -> raw path, only genuinely fetched images
+    failed = []
+    if a.placeholder:
+        for i, sc in enumerate(scenes):
+            placeholder(raw_paths[i], sc, i)
+            print(f"  scene{i}: placeholder (--placeholder dry run)")
+    else:
+        for i, sc in enumerate(scenes):
             try:
-                fetch_image(raw, sc, i, story["title"]); print(f"  scene{i}: image ok")
+                fetch_image(raw_paths[i], sc, i, story["title"])
+                real_images[i] = raw_paths[i]
+                print(f"  scene{i}: image ok")
                 time.sleep(6)  # stay under anon rate limit
             except Exception as e:
-                print(f"  scene{i}: image FAILED ({e}) -> placeholder")
-                placeholder(raw, sc, i)
-        add_caption(raw, cap, sc, hook=hook_text(story) if i == 0 else None)
+                failed.append(i)
+                print(f"  scene{i}: image FAILED ({e}) -> second retry pass-e abar try hobe")
+        # second retry pass: failed scenes get a full fresh fetch attempt
+        # after all other scenes (rate limit may have cleared by now)
+        still_failed = []
+        for i in failed:
+            try:
+                fetch_image(raw_paths[i], scenes[i], i, story["title"])
+                real_images[i] = raw_paths[i]
+                print(f"  scene{i}: image ok (second pass)")
+                time.sleep(6)
+            except Exception as e:
+                still_failed.append(i)
+                print(f"  scene{i}: image FAILED again ({e})")
+        if not real_images:
+            raise RuntimeError(
+                "Ekta scene-er-o real image aseni (Pollinations down/rate-limited) "
+                "— placeholder video banano hobe na, render abort. Pore abar try koro.")
+        # still failing: reuse nearest real scene image, never placeholder
+        for i in still_failed:
+            src_idx = pick_fallback_image(i, real_images.keys())
+            # src_idx cannot be None here: real_images is non-empty and i not in it
+            shutil.copyfile(real_images[src_idx], raw_paths[i])
+            print(f"  scene{i}: ⚠️ nijer image aseni, scene{src_idx}-er real image "
+                  f"reuse hocche (placeholder NA)")
+    # pass 2: frames (no caption/hook) + voices, measure dialogue lengths
+    items = []
+    for i, sc in enumerate(scenes):
+        raw = raw_paths[i]; frame = f"{a.workdir}/scene{i}_frame.jpg"
+        prepare_scene_frame(raw, frame)
         mp3 = f"{a.workdir}/scene{i}.mp3"
         if a.no_tts:
             run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
                  "-t", f"{estimate_scene_seconds(sc):.1f}", mp3])
         else:
-            try:
-                asyncio.run(tts_one(sc["dialogue_hi"], sc["speaker"], mp3))
-            except Exception as e:
-                print(f"  scene{i}: TTS FAILED ({e}) -> silence")
-                run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
-                     "-t", f"{estimate_scene_seconds(sc):.1f}", mp3])
-        items.append({"img": cap, "raw": raw, "mp3": mp3, "scene": sc,
+            synthesize_tts(sc["dialogue_hi"], sc["speaker"], mp3, idx=i)
+        items.append({"img": frame, "raw": raw, "mp3": mp3, "scene": sc,
                       "voice": duration(mp3)})
     # duration plan: each scene >= voice+1.2s pause and >=6.9s, total ~59-60s
     durs = [max(it["voice"] + 1.2, 6.9) for it in items]
