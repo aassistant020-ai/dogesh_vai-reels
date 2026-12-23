@@ -31,3 +31,14 @@ def test_prompt_lock_and_duration():
             assert "no watermark" in p and "chai dukaan" in p
     dogesh_prompt = scene_prompt(STORIES[0]["scenes"][3], 3)
     assert "white suit" in dogesh_prompt and "gold chain" in dogesh_prompt
+
+def test_thumbnail(tmp_path=None):
+    import tempfile
+    from make_thumbnail import make_thumbnail, hook_words, TW, TH
+    from PIL import Image
+    for s in STORIES:
+        assert 1 <= len(hook_words(s).split()) <= 4
+    out = os.path.join(tempfile.mkdtemp(), "thumb.jpg")
+    make_thumbnail(STORIES[0], None, out)  # fallback bg, no image
+    im = Image.open(out)
+    assert im.size == (TW, TH) == (1280, 720) and os.path.getsize(out) > 5000

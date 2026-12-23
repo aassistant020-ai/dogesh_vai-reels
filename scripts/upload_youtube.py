@@ -151,6 +151,29 @@ def upload(session, access_token, video_path, title, description, tags, privacy)
     return video_id
 
 
+THUMBNAIL_URL = "https://www.googleapis.com/upload/youtube/v3/thumbnails/set"
+
+def set_thumbnail(session, access_token, video_id, thumb_path):
+    """Best-effort: scope na thakle warn kore, video upload atkay na."""
+    if not (thumb_path and os.path.isfile(thumb_path) and os.path.getsize(thumb_path) > 0):
+        print("ℹ️ thumbnail file nei, skip")
+        return False
+    try:
+        with open(thumb_path, "rb") as fh:
+            resp = session.post(THUMBNAIL_URL, params={"videoId": video_id},
+                                data=fh.read(), headers={
+                                    "Authorization": f"Bearer {access_token}",
+                                    "Content-Type": "image/jpeg"}, timeout=120)
+        if resp.status_code >= 400:
+            print(f"⚠️ thumbnail set hoyni ({resp.status_code}) — scope/permission "
+                  "lagte pare, video upload thik ache")
+            return False
+        print("🖼️ thumbnail set hoyeche")
+        return True
+    except Exception as exc:
+        print(f"⚠️ thumbnail set hoyni ({exc.__class__.__name__}), video thik ache")
+        return False
+
 def main(session=None):
     client_id = os.environ.get("YT_CLIENT_ID", "").strip()
     client_secret = os.environ.get("YT_CLIENT_SECRET", "").strip()
@@ -174,6 +197,8 @@ def main(session=None):
     video_id = upload(session, access_token, video_path, title, description,
                       tags, privacy)
     print(f"✅ YouTube-e upload hoyeche! https://youtube.com/shorts/{video_id}")
+    set_thumbnail(session, access_token, video_id,
+                  os.environ.get("YT_THUMBNAIL_PATH", "thumbnail.jpg").strip())
     print("ℹ️ Video jodi private dekhay, Google API project unverified bole "
           "YouTube private kore diyeche — API audit/verification lagbe.")
 

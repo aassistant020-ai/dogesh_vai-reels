@@ -270,6 +270,15 @@ def main():
          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac",
          "-movflags", "+faststart", a.out])
     print(f"✅ {a.out}: {duration(a.out):.1f}s, {os.path.getsize(a.out)//1024} KB")
+    # thumbnail (never fail the render): reuse first Dogesh scene image
+    try:
+        from make_thumbnail import make_thumbnail
+        hero = next((it["raw"] for it in items if it["scene"]["speaker"] == "dogesh"),
+                    items[0]["raw"])
+        make_thumbnail(story, hero, "thumbnail.jpg")
+        print("🖼️ thumbnail.jpg ready")
+    except Exception as e:
+        print(f"⚠️ thumbnail banano jayni ({e}) — video thik ache")
 
 if __name__ == "__main__":
     main()
