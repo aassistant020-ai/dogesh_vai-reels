@@ -68,9 +68,9 @@ def hook_text(story):
 
 def estimate_scene_seconds(scene):
     # Hindi TTS ~13 chars/sec at chosen rates; min 4.5s keeps pacing cinematic
-    return max(6.2, len(scene["dialogue_hi"]) / 11.0 + 1.2)
+    return max(6.9, len(scene["dialogue_hi"]) / 11.0 + 1.2)
 
-def planned_total_seconds(story, moral_card=3.5):
+def planned_total_seconds(story, moral_card=4.0):
     return sum(estimate_scene_seconds(sc) for sc in story["scenes"]) + moral_card
 
 def S(speaker, hi, caption, visual):

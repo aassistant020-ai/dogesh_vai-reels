@@ -18,8 +18,8 @@ from story_scripts import (SPEAKER_NAMES, VOICES, estimate_scene_seconds,
                            hook_text, scene_prompt, story_for_date)
 
 W, H, FPS = 720, 1280, 30
-TARGET_SECONDS = 55.0
-MORAL_CARD_SECONDS = 3.5
+TARGET_SECONDS = 59.0
+MORAL_CARD_SECONDS = 4.0
 
 def run(cmd):
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -233,15 +233,15 @@ def main():
                      "-t", f"{estimate_scene_seconds(sc):.1f}", mp3])
         items.append({"img": cap, "raw": raw, "mp3": mp3, "scene": sc,
                       "voice": duration(mp3)})
-    # duration plan: each scene >= voice+1.0s pause and >=6.2s, total ~55s
-    durs = [max(it["voice"] + 1.0, 6.2) for it in items]
+    # duration plan: each scene >= voice+1.2s pause and >=6.9s, total ~59-60s
+    durs = [max(it["voice"] + 1.2, 6.9) for it in items]
     total_plan = sum(durs) + MORAL_CARD_SECONDS
     if total_plan < TARGET_SECONDS and len(durs) > 2:  # spread extra breathing room
         extra = (TARGET_SECONDS - total_plan) / len(durs)
         durs = [d + extra for d in durs]
-    elif total_plan > 59.0:  # trim pauses, never cut dialogue
-        over = (total_plan - 59.0) / len(durs)
-        durs = [max(it["voice"] + 0.4, d - over) for it, d in zip(items, durs)]
+    elif total_plan > 60.0:  # trim pauses, never cut dialogue
+        over = (total_plan - 60.0) / len(durs)
+        durs = [max(it["voice"] + 0.1, d - over) for it, d in zip(items, durs)]
     clips, starts, t = [], [], 0.0
     for i, (it, dur) in enumerate(zip(items, durs)):
         clip = f"{a.workdir}/clip{i}.mp4"
