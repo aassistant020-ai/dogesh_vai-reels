@@ -229,16 +229,21 @@ def story_for_date(today=None):
     return STORIES[today.toordinal() % len(STORIES)], today
 
 def youtube_metadata(today=None):
+    # Viral formula: emotion/conflict age, 1 emoji, 3 hashtag, playlist,
+    # catchphrase, AI transparency (viral_plan.py)
+    from viral_plan import CATCHPHRASE, HASHTAGS, PLAYLISTS
     story, day = story_for_date(today)
-    title = f"Dogesh Bhai 🐶 {story['title']} | Hindi Kahani #Shorts"[:100]
+    title = f"{story['title']} 😱 Phir Dogesh Aaya! | Dogesh Bhai Hindi Kahani #Shorts"[:100]
     desc = (f"{hook_text(story)}\n"
-            f"{story['title']} — Dogesh Bhai ki nayi Hindi moral kahani, chai dukaan wali desi kahani!\n"
+            f"{story['title']} — Dogesh Bhai ki nayi Hindi moral kahani!\n"
             f"Seekh: {story['moral']}\n"
-            "Protidin raat 8:30pm notun kahani. Subscribe kore pase thako! ❤️\n\n"
-            "#Shorts #DogeshBhai #HindiKahani #MoralStory #AnimalCartoon #DesiKahani #ChaiDukaan #VillageStory")
+            f'"{CATCHPHRASE}"\n'
+            "Roz nayi kahani ke liye subscribe karo! 🐶\n"
+            "Playlist: " + " | ".join(PLAYLISTS) + "\n\n"
+            + " ".join(HASHTAGS) + "\n\nAI-generated animated story.")
     tags = ["dogesh bhai", "hindi kahani", "moral story", "animal cartoon",
-            "chai dukaan", "village story", "desi kahani", "cartoon kahani",
-            "bachchon ki kahani", "shorts", story["title"].lower()]
+            "desi kahani", "cartoon kahani", "bachchon ki kahani",
+            "shorts", story["title"].lower()]
     return title, desc, tags
 
 if __name__ == "__main__":

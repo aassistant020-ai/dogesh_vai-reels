@@ -231,6 +231,12 @@ def main(session=None):
         _fail(f"Video file pawa jayni ba khali: {video_path}")
 
     title, description, tags = daily_metadata()
+    try:  # pinned comment text file (Studio/API diye pin korte hobe)
+        from viral_plan import entry_for_date, pinned_comment
+        with open("pinned_comment.txt", "w", encoding="utf-8") as f:
+            f.write(pinned_comment(entry_for_date()))
+    except Exception:
+        pass
     session = session or requests.Session()
     print(f"🎬 YouTube Short upload hocche: {title}")
     access_token = get_access_token(session, client_id, client_secret,

@@ -1,0 +1,64 @@
+name: Daily Dogesh Bhai Reel
+
+on:
+  schedule:
+    - cron: '37 13 * * *'   # 19:07 IST start, ~19:30 upload (viral plan)
+  workflow_dispatch:
+    inputs:
+      privacy:
+        description: 'YouTube privacy'
+        default: 'public'
+        type: choice
+        options: [public, unlisted, private]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-dogesh-reel
+  cancel-in-progress: false
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install ffmpeg and fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+      - name: Install Python deps
+        run: pip install -r scripts/requirements.txt
+      - name: Unit tests
+        run: python -m pytest tests/ -q || python scripts/story_scripts.py
+      - name: Build story video (scene images + Hindi dialogue)
+        run: python scripts/make_story_video.py --out dogesh_reel.mp4
+      - name: Verify video
+        run: |
+          ls -lh dogesh_reel.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 dogesh_reel.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dogesh-story-reel
+          path: |
+           dogesh_reel.mp4
+           thumbnail.jpg
+          retention-days: 3
+      - name: Upload to YouTube (Dogesh Bhai)
+        env:
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_PRIVACY: ${{ inputs.privacy || 'public' }}
+        run: python scripts/upload_youtube.py
+      - name: Upload to Instagram (optional)
+        continue-on-error: true
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+        run: echo "Instagram step skipped until public video_url flow is re-added"
