@@ -19,3 +19,15 @@ def test_scenes_complete():
 def test_metadata():
     t, d, tags = youtube_metadata()
     assert len(t) <= 100 and "#Shorts" in t and tags
+
+def test_prompt_lock_and_duration():
+    from story_scripts import scene_prompt, planned_total_seconds, hook_text
+    for s in STORIES:
+        assert 50 <= planned_total_seconds(s) <= 60, (s["title"], planned_total_seconds(s))
+        assert hook_text(s)
+        for i, sc in enumerate(s["scenes"]):
+            p = scene_prompt(sc, i)
+            assert "NOT human" in p or "no humans" in p
+            assert "no watermark" in p and "chai dukaan" in p
+    dogesh_prompt = scene_prompt(STORIES[0]["scenes"][3], 3)
+    assert "white suit" in dogesh_prompt and "gold chain" in dogesh_prompt

@@ -14,15 +14,15 @@ import os
 
 CHARACTERS = {
     "dogesh": "anthropomorphic brown DOG character with a real dog head, floppy ears and snout, standing upright on two legs like a cartoon hero, NOT a human, no human face, wearing a clean white suit, black sunglasses on his dog face, thick gold chain, red collar with golden bell",
-    "turtle": "old wise turtle chaiwala wearing a cream kurta and Nehru jacket, round spectacles, kind smile",
-    "rabbit": "small cute white rabbit kid wearing a blue school shirt and red backpack",
-    "bull": "big strong black bull villain wearing a dark jacket and gold earring, angry expression",
-    "goat": "gentle white goat lady wearing a colourful Indian saree",
-    "monkey": "funny brown monkey wearing a yellow t-shirt and cap",
-    "cat": "smart orange cat wearing a green salwar suit",
-    "elephant": "kind baby elephant wearing a pink kurta",
-    "fox": "clever red fox wearing a purple waistcoat",
-    "hen": "mother hen wearing a simple cotton saree with her chicks",
+    "turtle": "anthropomorphic old TURTLE character with real turtle head and shell, NOT human, wearing cream kurta and brown Nehru jacket, round spectacles, kind smile, same character every scene",
+    "rabbit": "anthropomorphic small white RABBIT kid with long ears, NOT human, wearing blue school shirt, grey shorts and red backpack, same character every scene",
+    "bull": "anthropomorphic big black BULL villain with horns and bull head, NOT human, wearing dark maroon jacket, gold earring, angry expression, same character every scene",
+    "goat": "anthropomorphic GOAT character with real animal head, NOT human, wearing a colourful Indian saree, same character every scene",
+    "monkey": "anthropomorphic MONKEY character with real animal head, NOT human, wearing a yellow t-shirt and cap, same character every scene",
+    "cat": "anthropomorphic CAT character with real animal head, NOT human, wearing a green salwar suit, same character every scene",
+    "elephant": "anthropomorphic ELEPHANT character with real animal head, NOT human, wearing a pink kurta, same character every scene",
+    "fox": "anthropomorphic FOX character with real animal head, NOT human, wearing a purple waistcoat, same character every scene",
+    "hen": "anthropomorphic HEN character with real animal head, NOT human, wearing a simple cotton saree with her chicks, same character every scene",
     "narrator": "Indian village morning scene",
 }
 SPEAKER_NAMES = {"dogesh": "Dogesh Bhai", "turtle": "Kachua Dada", "rabbit": "Chotu Khargosh",
@@ -46,6 +46,32 @@ VOICES = {
 SETTING = ("Indian village chai dukaan, clay tea stall with kettle and glasses, "
            "banyan tree, mud houses, morning golden light, photorealistic anthropomorphic animal "
            "characters with animal heads wearing human clothes, no humans, no people, cinematic vertical composition, ultra detailed, no text, no watermark, no logo")
+
+
+STYLE_LOCK = ("photorealistic 3D animated film still, realistic anthropomorphic animal characters "
+  "with animal heads and paws wearing human clothes, standing upright, expressive faces, "
+  "warm Indian village colours, golden hour light, shallow depth of field, vertical 9:16 composition, "
+  "main character large in frame, centre composition, ultra detailed fur, no humans, no people, "
+  "no human face, no text, no letters, no watermark, no logo, no extra limbs")
+CAMERA_SHOTS = ["close-up hero shot, low angle", "medium two-shot at eye level",
+  "over-the-shoulder shot", "wide establishing shot of the chai dukaan",
+  "close-up emotional face shot", "side tracking shot", "low angle dramatic shot",
+  "warm group shot, everyone smiling at camera"]
+
+def scene_prompt(scene, idx=0):
+    """Locked prompt: same character description + style every scene."""
+    return (f"{CHARACTERS[scene['speaker']]}, {scene['visual']}, {SETTING}, "
+            f"{CAMERA_SHOTS[idx % len(CAMERA_SHOTS)]}, {STYLE_LOCK}")
+
+def hook_text(story):
+    return story["scenes"][0]["caption"]
+
+def estimate_scene_seconds(scene):
+    # Hindi TTS ~13 chars/sec at chosen rates; min 4.5s keeps pacing cinematic
+    return max(6.2, len(scene["dialogue_hi"]) / 11.0 + 1.2)
+
+def planned_total_seconds(story, moral_card=3.5):
+    return sum(estimate_scene_seconds(sc) for sc in story["scenes"]) + moral_card
 
 def S(speaker, hi, caption, visual):
     return {"speaker": speaker, "dialogue_hi": hi, "caption": caption, "visual": visual}
@@ -205,12 +231,14 @@ def story_for_date(today=None):
 def youtube_metadata(today=None):
     story, day = story_for_date(today)
     title = f"Dogesh Bhai 🐶 {story['title']} | Hindi Kahani #Shorts"[:100]
-    desc = (f"{story['title']} — Dogesh Bhai ki nayi moral kahani!\n"
+    desc = (f"{hook_text(story)}\n"
+            f"{story['title']} — Dogesh Bhai ki nayi Hindi moral kahani, chai dukaan wali desi kahani!\n"
             f"Seekh: {story['moral']}\n"
             "Protidin raat 8:30pm notun kahani. Subscribe kore pase thako! ❤️\n\n"
-            "#Shorts #DogeshBhai #HindiKahani #MoralStory #Cartoon #DesiKahani")
+            "#Shorts #DogeshBhai #HindiKahani #MoralStory #AnimalCartoon #DesiKahani #ChaiDukaan #VillageStory")
     tags = ["dogesh bhai", "hindi kahani", "moral story", "animal cartoon",
-            "chai dukaan", "village story", "shorts", story["title"].lower()]
+            "chai dukaan", "village story", "desi kahani", "cartoon kahani",
+            "bachchon ki kahani", "shorts", story["title"].lower()]
     return title, desc, tags
 
 if __name__ == "__main__":
